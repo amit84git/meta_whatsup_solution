@@ -1,0 +1,43 @@
+# Local development overrides for docker-compose.yml
+# Copy to docker-compose.override.yml to use locally
+
+version: '3.8'
+
+services:
+  backend:
+    # Hot reload during development
+    volumes:
+      - ./backend:/app
+    environment:
+      DEBUG: "true"
+      AUTO_MIGRATE: "true"
+    ports:
+      - "8000:8000"
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    # For local testing, can be skipped
+    profiles:
+      - dev-optional
+
+  frontend:
+    # Hot reload via Vite
+    volumes:
+      - ./frontend/src:/app/src
+    ports:
+      - "5173:5173"
+
+  postgres:
+    # Expose for local debugging
+    ports:
+      - "5432:5432"
+
+  redis:
+    # Expose for local debugging
+    ports:
+      - "6379:6379"
+
+  nginx:
+    # Skip nginx in local dev, use Vite dev server directly
+    profiles:
+      - prod-only

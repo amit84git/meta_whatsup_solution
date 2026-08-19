@@ -1,0 +1,188 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: whatsup_postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-whatsup}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-whatsup_db_pass}
+      POSTGRES_DB: whatsup
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-whatsup}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - whatsup_network
+
+  # Redis Cache & Message Broker
+  redis:
+    image: redis:7-alpine
+    container_name: whatsup_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_pass}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - whatsup_network
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: whatsup_backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER:-whatsup}:${DB_PASSWORD:-whatsup_db_pass}@postgres:5432/whatsup
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redis_pass}@redis:6379/0
+      FERNET_KEY: ${FERNET_KEY}
+      SECRET_KEY: ${SECRET_KEY}
+      META_APP_SECRET: ${META_APP_SECRET}
+      WEBHOOK_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN}
+      META_ACCESS_TOKEN: ${META_ACCESS_TOKEN}
+      LLM_API_URL: http://llm:8000
+      EMBED_API_URL: http://embed:8001
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DEBUG: ${DEBUG:-false}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      llm:
+        condition: service_started
+      embed:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - whatsup_network
+
+  # arq Worker
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: whatsup_worker
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER:-whatsup}:${DB_PASSWORD:-whatsup_db_pass}@postgres:5432/whatsup
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redis_pass}@redis:6379/0
+      FERNET_KEY: ${FERNET_KEY}
+      META_APP_SECRET: ${META_APP_SECRET}
+      LLM_API_URL: http://llm:8000
+      EMBED_API_URL: http://embed:8001
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: arq worker.tasks.WorkerSettings --watch
+    networks:
+      - whatsup_network
+
+  # LLM Service (Gemma 3)
+  llm:
+    image: ghcr.io/ggerganov/llama.cpp:server
+    container_name: whatsup_llm
+    environment:
+      MODEL: google/gemma-3-4b-it-GGUF
+      THREADS: 4
+    ports:
+      - "8001:8000"
+    volumes:
+      - llm_models:/root/.cache/huggingface
+    command: >
+      -hf
+      -m google/gemma-3-4b-it-GGUF
+      -ngl 99
+      -t 4
+    networks:
+      - whatsup_network
+
+  # Embeddings Service (bge-m3)
+  embed:
+    image: ghcr.io/ggerganov/llama.cpp:server
+    container_name: whatsup_embed
+    environment:
+      MODEL: BAAI/bge-m3-GGUF
+      THREADS: 2
+    ports:
+      - "8002:8000"
+    volumes:
+      - embed_models:/root/.cache/huggingface
+    command: >
+      -hf
+      -m BAAI/bge-m3-GGUF
+      --embedding
+      -ngl 99
+      -t 2
+    networks:
+      - whatsup_network
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development
+    container_name: whatsup_frontend
+    environment:
+      VITE_API_URL: http://localhost/api
+      VITE_WS_URL: ws://localhost/ws
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+    depends_on:
+      - backend
+    networks:
+      - whatsup_network
+
+  # nginx Reverse Proxy
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: whatsup_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - whatsup_network
+
+volumes:
+  postgres_data:
+  redis_data:
+  llm_models:
+  embed_models:
+
+networks:
+  whatsup_network:
+    driver: bridge
