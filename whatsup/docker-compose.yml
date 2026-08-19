@@ -103,7 +103,7 @@ services:
 
   # LLM Service (Gemma 3)
   llm:
-    image: ghcr.io/ggerganov/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server
     container_name: whatsup_llm
     environment:
       MODEL: google/gemma-3-4b-it-GGUF
@@ -122,7 +122,7 @@ services:
 
   # Embeddings Service (bge-m3)
   embed:
-    image: ghcr.io/ggerganov/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server
     container_name: whatsup_embed
     environment:
       MODEL: BAAI/bge-m3-GGUF
