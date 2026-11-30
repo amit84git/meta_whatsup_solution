@@ -3,7 +3,7 @@ import json
 from typing import Set, Dict, List
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-import aioredis
+import redis.asyncio as redis_async
 
 from app.config import get_settings
 from app.database import get_db_session
@@ -105,9 +105,11 @@ async def websocket_endpoint(
     # Accept connection
     await manager.connect(tenant_id, websocket)
     
+    redis = None
+    pubsub = None
     try:
         # Subscribe to Redis pub/sub for this tenant
-        redis = await aioredis.from_url(settings.redis_url)
+        redis = redis_async.from_url(settings.redis_url)
         pubsub = redis.pubsub()
         
         # Subscribe to tenant-specific channels
@@ -153,6 +155,11 @@ async def websocket_endpoint(
     except Exception as e:
         logger.error(f"WebSocket error: {e}", exc_info=True)
         await manager.disconnect(tenant_id, websocket)
+    finally:
+        if pubsub is not None:
+            await pubsub.aclose()
+        if redis is not None:
+            await redis.aclose()
 
 
 async def notify_new_message(
@@ -167,7 +174,7 @@ async def notify_new_message(
     Called by the worker when a message is processed.
     """
     try:
-        redis = await aioredis.from_url(settings.redis_url)
+        redis = redis_async.from_url(settings.redis_url)
         event = {
             "type": "message",
             "tenant_id": str(tenant_id),
@@ -182,7 +189,7 @@ async def notify_new_message(
             f"tenant:{tenant_id}:messages",
             json.dumps(event),
         )
-        await redis.close()
+        await redis.aclose()
     except Exception as e:
         logger.error(f"Error notifying message: {e}")
 
@@ -196,7 +203,7 @@ async def notify_conversation_update(
     Notify all connected clients of a conversation status change.
     """
     try:
-        redis = await aioredis.from_url(settings.redis_url)
+        redis = redis_async.from_url(settings.redis_url)
         event = {
             "type": "conversation_update",
             "tenant_id": str(tenant_id),
@@ -209,7 +216,7 @@ async def notify_conversation_update(
             f"tenant:{tenant_id}:conversations",
             json.dumps(event),
         )
-        await redis.close()
+        await redis.aclose()
     except Exception as e:
         logger.error(f"Error notifying conversation update: {e}")
 
@@ -224,7 +231,7 @@ async def notify_escalation(
     Notify all connected agents of a conversation escalation.
     """
     try:
-        redis = await aioredis.from_url(settings.redis_url)
+        redis = redis_async.from_url(settings.redis_url)
         event = {
             "type": "escalation",
             "tenant_id": str(tenant_id),
@@ -238,7 +245,7 @@ async def notify_escalation(
             f"tenant:{tenant_id}:escalations",
             json.dumps(event),
         )
-        await redis.close()
+        await redis.aclose()
     except Exception as e:
         logger.error(f"Error notifying escalation: {e}")
 

@@ -23,8 +23,8 @@ Complete implementation of a production-ready, multi-tenant WhatsApp customer me
 
 ### 3. **arq Worker** (`/backend/worker`)
 - Asynchronous job processing for message handling
-- **AI Response Generation**: Calls Gemma 3 via llama-server
-- **Embedding & RAG**: Uses bge-m3 embeddings with pgvector similarity search
+- **AI Response Generation**: Calls Qwen3 0.6B Q4_K_M via llama-server
+- **Embedding & RAG**: Uses Nomic Embed Text v1.5 Q4_K_M (768 dimensions) with pgvector similarity search
 - **Intelligent Routing**:
   - Escalates based on confidence threshold
   - Detects escalation keywords
@@ -58,8 +58,8 @@ Complete implementation of a production-ready, multi-tenant WhatsApp customer me
   - Redis 7
   - FastAPI Backend
   - arq Worker
-  - Gemma 3 LLM Server
-  - bge-m3 Embedding Server
+  - Qwen3 0.6B Q4_K_M LLM Server
+  - Nomic Embed Text v1.5 Q4_K_M Embedding Server
   - React Frontend
   - nginx Reverse Proxy
 - **Dockerfiles**: Multi-stage builds for minimal image sizes
@@ -171,8 +171,8 @@ whatsup/
 - Automatic tenant context injection
 
 ### AI-Powered Responses
-- Gemma 3 4B model for response generation
-- bge-m3 embeddings for semantic search
+- Qwen3 0.6B Q4_K_M model for response generation
+- Nomic Embed Text v1.5 Q4_K_M embeddings (768 dimensions) for semantic search
 - pgvector HNSW index for fast similarity search
 - RAG (Retrieval-Augmented Generation) with conversation history
 
@@ -210,7 +210,7 @@ whatsup/
 - **Backend**: FastAPI + Pydantic v2 + SQLAlchemy 2.0 async
 - **Database**: PostgreSQL 16 + pgvector
 - **Cache/Queue**: Redis 7 + arq
-- **LLM**: llama.cpp + Gemma 3 + bge-m3
+- **LLM**: llama.cpp + Qwen3 0.6B Q4_K_M + Nomic Embed Text v1.5 Q4_K_M
 - **Proxy**: nginx
 - **Containerization**: Docker + Docker Compose
 
@@ -238,7 +238,7 @@ whatsup/
 cp .env.example .env
 # Edit .env with your Meta API credentials
 docker compose up -d
-docker compose exec backend alembic upgrade head
+docker compose exec backend alembic -c alembic/alembic.ini upgrade head
 # Access at http://localhost:5173
 ```
 

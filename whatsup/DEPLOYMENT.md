@@ -56,8 +56,12 @@ docker compose up -d
 docker compose logs -f backend
 
 # Run migrations
-docker compose exec backend alembic upgrade head
+docker compose exec backend alembic -c alembic/alembic.ini upgrade head
 ```
+
+When migrating a database with existing BGE-M3 vectors, the migration retains them in `embedding_bge_m3_legacy`. RAG uses the new 768-dimensional Nomic vectors; historical messages are not automatically re-embedded, so the new vector index fills as messages are processed.
+
+After backing up and confirming the legacy vectors are no longer needed, reclaim their storage with `ALTER TABLE message_embeddings DROP COLUMN embedding_bge_m3_legacy;`.
 
 ### 4. Create Test Data
 
@@ -202,7 +206,7 @@ docker compose build
 docker compose up -d
 
 # Run migrations
-docker compose exec backend alembic upgrade head
+docker compose exec backend alembic -c alembic/alembic.ini upgrade head
 
 # Check status
 docker compose ps
@@ -349,7 +353,7 @@ cd /opt/whatsup
 git pull origin main
 docker compose build
 docker compose up -d
-docker compose exec backend alembic upgrade head
+docker compose exec backend alembic -c alembic/alembic.ini upgrade head
 ```
 
 ## Troubleshooting
@@ -404,7 +408,7 @@ services:
 # Check llama-server logs
 docker compose logs llm embed
 
-# The models are large; wait for download (~5-10 minutes on first run)
+# Quantized models download on first run; allow time for the initial download
 # Monitor volume:
 docker volume inspect whatsup_llm_models
 ```
@@ -429,7 +433,7 @@ docker compose down -v
 
 # Recreate from scratch
 docker compose up -d
-docker compose exec backend alembic upgrade head
+docker compose exec backend alembic -c alembic/alembic.ini upgrade head
 ```
 
 ## Production Checklist

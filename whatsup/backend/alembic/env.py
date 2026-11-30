@@ -14,6 +14,7 @@ if config.config_file_name is not None:
 
 # Get database URL from environment
 database_url = os.getenv("DATABASE_URL", "postgresql://whatsup:whatsup_db_pass@localhost:5432/whatsup")
+database_url = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 config.set_main_option("sqlalchemy.url", database_url)
 
 # add your model's MetaData object here

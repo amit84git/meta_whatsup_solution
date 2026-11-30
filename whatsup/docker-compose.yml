@@ -54,7 +54,7 @@ services:
       WEBHOOK_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN}
       META_ACCESS_TOKEN: ${META_ACCESS_TOKEN}
       LLM_API_URL: http://llm:8000
-      EMBED_API_URL: http://embed:8001
+      EMBED_API_URL: http://embed:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DEBUG: ${DEBUG:-false}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
@@ -88,7 +88,7 @@ services:
       FERNET_KEY: ${FERNET_KEY}
       META_APP_SECRET: ${META_APP_SECRET}
       LLM_API_URL: http://llm:8000
-      EMBED_API_URL: http://embed:8001
+      EMBED_API_URL: http://embed:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
     depends_on:
       postgres:
@@ -101,42 +101,44 @@ services:
     networks:
       - whatsup_network
 
-  # LLM Service (Gemma 3)
+  # CPU-friendly Qwen3 0.6B Q4_K_M inference service
   llm:
     image: ghcr.io/ggml-org/llama.cpp:server
     container_name: whatsup_llm
     environment:
-      MODEL: google/gemma-3-4b-it-GGUF
-      THREADS: 4
+      MODEL: unsloth/Qwen3-0.6B-GGUF:Q4_K_M
+      THREADS: ${LLM_THREADS:-2}
     ports:
       - "8001:8000"
     volumes:
       - llm_models:/root/.cache/huggingface
     command: >
       -hf
-      -m google/gemma-3-4b-it-GGUF
-      -ngl 99
-      -t 4
+      unsloth/Qwen3-0.6B-GGUF:Q4_K_M
+      --alias
+      Qwen3-0.6B-Q4_K_M
+      -c 4096
+      -t ${LLM_THREADS:-2}
     networks:
       - whatsup_network
 
-  # Embeddings Service (bge-m3)
+  # CPU-friendly Nomic Embed Text v1.5 Q4_K_M service
   embed:
     image: ghcr.io/ggml-org/llama.cpp:server
     container_name: whatsup_embed
     environment:
-      MODEL: BAAI/bge-m3-GGUF
-      THREADS: 2
+      MODEL: nomic-ai/nomic-embed-text-v1.5-GGUF:Q4_K_M
+      THREADS: ${EMBED_THREADS:-1}
     ports:
       - "8002:8000"
     volumes:
       - embed_models:/root/.cache/huggingface
     command: >
       -hf
-      -m BAAI/bge-m3-GGUF
+      nomic-ai/nomic-embed-text-v1.5-GGUF:Q4_K_M
       --embedding
-      -ngl 99
-      -t 2
+      -c 2048
+      -t ${EMBED_THREADS:-1}
     networks:
       - whatsup_network
 

@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
             logger.info("Running database migrations...")
             from alembic.config import Config
             from alembic import command
-            alembic_cfg = Config("alembic.ini")
+            alembic_cfg = Config("alembic/alembic.ini")
             command.upgrade(alembic_cfg, "head")
             logger.info("Migrations completed")
     except Exception as e:

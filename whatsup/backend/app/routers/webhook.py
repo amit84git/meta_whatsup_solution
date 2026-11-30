@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from datetime import datetime
 import httpx
+import redis.asyncio as redis_async
 
 from app.config import get_settings
 from app.database import get_db_session
@@ -248,7 +249,7 @@ async def handle_inbound_message(
         content=content,
         wamid=message_id,
         status=MessageStatus.DELIVERED,
-        metadata={
+        metadata_json={
             "sender_name": contact_name,
             "raw_timestamp": timestamp,
         },
@@ -263,8 +264,7 @@ async def handle_inbound_message(
     
     # Enqueue job to arq for processing
     try:
-        import aioredis
-        redis = await aioredis.from_url(settings.redis_url)
+        redis = redis_async.from_url(settings.redis_url)
         
         # Simple job enqueueing (in production, use arq properly)
         job_data = {
@@ -278,7 +278,7 @@ async def handle_inbound_message(
             f"arq:queue",
             json.dumps(job_data),
         )
-        await redis.close()
+        await redis.aclose()
         
         logger.info(f"Job enqueued for message {message.id}")
     except Exception as e:

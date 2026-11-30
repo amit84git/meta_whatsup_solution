@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 import httpx
-import aioredis
+import redis.asyncio as redis_async
 
 from app.config import get_settings
 from app.database import get_db_session
@@ -20,8 +20,8 @@ async def health_check(session: AsyncSession = Depends(get_db_session)) -> Healt
     Health check endpoint that verifies:
     - Database connectivity
     - Redis connectivity
-    - LLM service (Gemma 3)
-    - Embedding service (bge-m3)
+    - LLM service (Qwen3 0.6B)
+    - Embedding service (Nomic Embed Text)
     """
     
     health_status = {
@@ -43,15 +43,15 @@ async def health_check(session: AsyncSession = Depends(get_db_session)) -> Healt
     
     # Check Redis
     try:
-        redis = await aioredis.from_url(settings.redis_url)
+        redis = redis_async.from_url(settings.redis_url)
         await redis.ping()
-        await redis.close()
+        await redis.aclose()
         health_status["redis"] = "ok"
     except Exception as e:
         logger.error(f"Redis health check failed: {e}")
         health_status["redis"] = f"error: {str(e)[:50]}"
     
-    # Check LLM (Gemma 3)
+    # Check LLM (Qwen3 0.6B)
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(
@@ -66,7 +66,7 @@ async def health_check(session: AsyncSession = Depends(get_db_session)) -> Healt
         logger.error(f"LLM health check failed: {e}")
         health_status["llm"] = f"error: {str(e)[:50]}"
     
-    # Check Embeddings (bge-m3)
+    # Check Embeddings (Nomic Embed Text)
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(

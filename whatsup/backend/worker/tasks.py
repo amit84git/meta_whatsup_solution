@@ -1,11 +1,11 @@
 import logging
 import json
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 import httpx
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from sqlalchemy import select, func
-import aioredis
+from sqlalchemy import select
+import redis.asyncio as redis_async
 
 from app.config import get_settings
 from app.models import (
@@ -33,7 +33,7 @@ async def get_ai_response(
     llm_api_url: str = settings.llm_api_url,
 ) -> dict:
     """
-    Call Gemma 3 via llama-server to generate a response.
+    Call Qwen3 via llama-server to generate a response.
     Returns: {"content": "reply", "confidence": 0.85}
     """
     
@@ -71,11 +71,12 @@ Be concise, professional, and helpful. If you don't know something, offer to esc
             response = await client.post(
                 f"{llm_api_url}/v1/chat/completions",
                 json={
-                    "model": "gemma-3-4b-it",
+                    "model": "Qwen3-0.6B-Q4_K_M",
                     "messages": messages,
                     "temperature": 0.7,
                     "top_p": 0.9,
                     "max_tokens": 256,
+                    "chat_template_kwargs": {"enable_thinking": False},
                 },
             )
             
@@ -96,23 +97,28 @@ Be concise, professional, and helpful. If you don't know something, offer to esc
 async def get_message_embedding(
     text: str,
     embed_api_url: str = settings.embed_api_url,
+    task_prefix: Literal["search_query", "search_document"] = "search_document",
 ) -> Optional[list]:
     """
-    Get embedding vector for a message using bge-m3.
-    Returns a 1024-dimensional vector.
+    Get a 768-dimensional embedding vector using Nomic Embed Text.
     """
     
     try:
         async with httpx.AsyncClient(timeout=30) as client:
             response = await client.post(
-                f"{embed_api_url}/embedding",
-                json={"input": text},
+                f"{embed_api_url}/v1/embeddings",
+                json={"input": f"{task_prefix}: {text}"},
             )
             
             if response.status_code == 200:
                 result = response.json()
-                # Assuming llama-server returns embeddings in a certain format
                 embedding = result.get("data", [{}])[0].get("embedding")
+                if not isinstance(embedding, list) or len(embedding) != settings.embedding_dim:
+                    logger.error(
+                        "Embedding API returned an invalid vector dimension; expected %s",
+                        settings.embedding_dim,
+                    )
+                    return None
                 return embedding
             else:
                 logger.error(f"Embedding API error: {response.status_code}")
@@ -133,20 +139,17 @@ async def get_rag_context(
     Perform similarity search on message embeddings using pgvector.
     Returns top-k similar messages for RAG context.
     """
-    
-    from pgvector.sqlalchemy import Vector
-    
     try:
         # Query for top-k similar messages in this tenant
-        query = select(Message, func.max(MessageEmbedding.embedding).label("embedding")).join(
+        query = select(Message).join(
             MessageEmbedding,
             Message.id == MessageEmbedding.message_id
         ).where(
             (MessageEmbedding.tenant_id == tenant_id) &
-            (Message.conversation_id != conversation_id)
+            (Message.conversation_id != conversation_id) &
+            MessageEmbedding.embedding.is_not(None)
         ).order_by(
-            # This is a simplified version; proper pgvector similarity search would use <-> operator
-            func.l2_distance(MessageEmbedding.embedding, embedding)
+            MessageEmbedding.embedding.cosine_distance(embedding)
         ).limit(top_k)
         
         result = await session.execute(query)
@@ -301,11 +304,17 @@ async def process_message_job(
                 logger.error(f"Message, conversation, or tenant not found")
                 return
             
-            # Get embedding for the inbound message
-            embedding = await get_message_embedding(message.content)
+            # Nomic uses separate task prefixes for stored messages and retrieval queries.
+            embedding = await get_message_embedding(
+                message.content,
+                task_prefix="search_document",
+            )
+            query_embedding = await get_message_embedding(
+                message.content,
+                task_prefix="search_query",
+            )
             
             if embedding:
-                # Store embedding
                 msg_embedding = MessageEmbedding(
                     tenant_id=tenant_id,
                     message_id=message_id,
@@ -314,12 +323,12 @@ async def process_message_job(
                 session.add(msg_embedding)
                 await session.commit()
                 
-                # Get RAG context
+            if query_embedding:
                 rag_context = await get_rag_context(
                     session=session,
                     tenant_id=tenant_id,
                     conversation_id=conversation_id,
-                    embedding=embedding,
+                    embedding=query_embedding,
                     top_k=settings.rag_top_k,
                 )
             else:
@@ -361,7 +370,7 @@ async def process_message_job(
                 
                 # Publish to Redis pub/sub for agent dashboard
                 try:
-                    redis = await aioredis.from_url(settings.redis_url)
+                    redis = redis_async.from_url(settings.redis_url)
                     event = {
                         "type": "escalation",
                         "tenant_id": str(tenant_id),
@@ -374,7 +383,7 @@ async def process_message_job(
                         f"tenant:{tenant_id}:escalations",
                         json.dumps(event),
                     )
-                    await redis.close()
+                    await redis.aclose()
                 except Exception as e:
                     logger.error(f"Error publishing escalation: {e}")
             else:
@@ -405,7 +414,7 @@ async def process_message_job(
                             content=ai_response["content"],
                             wamid=send_result.get("wamid"),
                             status=MessageStatus.SENT,
-                            metadata={"ai_generated": True, "confidence": ai_response.get("confidence")},
+                            metadata_json={"ai_generated": True, "confidence": ai_response.get("confidence")},
                         )
                         session.add(outbound_msg)
                         await session.commit()

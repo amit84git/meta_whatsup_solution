@@ -33,9 +33,9 @@ class Settings(BaseSettings):
     meta_access_token: str = os.getenv("META_ACCESS_TOKEN", "")
 
     # LLM Services
-    llm_api_url: str = os.getenv("LLM_API_URL", "http://localhost:8000")
-    embed_api_url: str = os.getenv("EMBED_API_URL", "http://localhost:8001")
-    embedding_dim: int = int(os.getenv("EMBEDDING_DIM", "1024"))
+    llm_api_url: str = os.getenv("LLM_API_URL", "http://localhost:8001")
+    embed_api_url: str = os.getenv("EMBED_API_URL", "http://localhost:8002")
+    embedding_dim: int = int(os.getenv("EMBEDDING_DIM", "768"))
 
     # AI Configuration
     ai_confidence_threshold: float = float(os.getenv("AI_CONFIDENCE_THRESHOLD", "0.6"))

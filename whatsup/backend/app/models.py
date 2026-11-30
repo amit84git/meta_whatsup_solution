@@ -85,7 +85,7 @@ class Contact(Base):
     tenant_id = Column(PG_UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
     wa_id = Column(String(255), nullable=False)  # WhatsApp ID (phone number)
     display_name = Column(String(255), nullable=True)
-    metadata = Column(JSONB, default={})
+    metadata_json = Column("metadata", JSONB, default={})
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -113,7 +113,7 @@ class Conversation(Base):
     contact_id = Column(PG_UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=False)
     status = Column(SQLEnum(ConversationStatus), default=ConversationStatus.AI_HANDLED, nullable=False)
     assigned_agent_id = Column(PG_UUID(as_uuid=True), ForeignKey("agents.id"), nullable=True)
-    metadata = Column(JSONB, default={})
+    metadata_json = Column("metadata", JSONB, default={})
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -147,7 +147,7 @@ class Message(Base):
     content = Column(Text, nullable=False)
     wamid = Column(String(255), nullable=True)  # WhatsApp message ID
     status = Column(SQLEnum(MessageStatus), default=MessageStatus.SENT, nullable=False)
-    metadata = Column(JSONB, default={})  # sender_name, etc.
+    metadata_json = Column("metadata", JSONB, default={})  # sender_name, etc.
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     # Relationships
@@ -173,7 +173,7 @@ class Agent(Base):
     name = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False)
     is_available = Column(Boolean, default=True, nullable=False)
-    metadata = Column(JSONB, default={})  # phone, role, etc.
+    metadata_json = Column("metadata", JSONB, default={})  # phone, role, etc.
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -197,7 +197,7 @@ class MessageEmbedding(Base):
     id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id = Column(PG_UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
     message_id = Column(PG_UUID(as_uuid=True), ForeignKey("messages.id"), nullable=False)
-    embedding = Column(Vector(1024), nullable=False)  # bge-m3 outputs 1024-dim vectors
+    embedding = Column(Vector(768), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     # Relationships

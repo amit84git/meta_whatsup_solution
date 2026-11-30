@@ -29,13 +29,13 @@ docker compose build
 docker compose exec postgres psql -U whatsup -d whatsup
 
 # Run migrations
-docker compose exec backend alembic upgrade head
+docker compose exec backend alembic -c alembic/alembic.ini upgrade head
 
 # Create new migration
-docker compose exec backend alembic revision -m "description"
+docker compose exec backend alembic -c alembic/alembic.ini revision -m "description"
 
 # View migration status
-docker compose exec backend alembic current
+docker compose exec backend alembic -c alembic/alembic.ini current
 ```
 
 ### Testing
@@ -156,8 +156,8 @@ REDIS_URL               # Redis connection string
 REDIS_PASSWORD          # Redis password
 
 # LLM
-LLM_API_URL            # Gemma 3 server URL
-EMBED_API_URL          # bge-m3 embedding server URL
+LLM_API_URL            # Qwen3 0.6B server URL
+EMBED_API_URL          # Nomic Embed Text server URL
 ```
 
 ### Optional
@@ -202,7 +202,8 @@ messages:
 
 message_embeddings:
   - id, tenant_id (FK), message_id (FK)
-  - embedding (vector(1024))
+  - embedding (vector(768), Nomic Embed Text; nullable for legacy records)
+  - embedding_bge_m3_legacy (retained 1024-dimensional BGE-M3 vectors)
 ```
 
 ---
@@ -244,9 +245,9 @@ message_embeddings:
 
 ### Add New Database Model
 1. Define model in `models.py` with `tenant_id` FK
-2. Create Alembic migration: `alembic revision -m "name"`
+2. Create Alembic migration: `alembic -c alembic/alembic.ini revision -m "name"`
 3. Write migration in `alembic/versions/`
-4. Run: `docker compose exec backend alembic upgrade head`
+4. Run: `docker compose exec backend alembic -c alembic/alembic.ini upgrade head`
 
 ### Modify Worker Logic
 1. Edit `worker/tasks.py`
@@ -328,7 +329,7 @@ docker compose logs -f backend | grep "webhook\|message"
 |-------|----------|
 | "Port already in use" | Change port in docker-compose or kill existing container |
 | "Database connection refused" | Wait for postgres health check to pass |
-| "LLM not responding" | Models are large; wait for download (~5 min) |
+| "LLM not responding" | Wait for the quantized models to download on first start |
 | "WebSocket connection failed" | Verify JWT token in query param, check CORS |
 | "Webhook signature invalid" | Verify META_APP_SECRET matches Meta console |
 | "No messages appear" | Check webhook URL is public; use ngrok for local |

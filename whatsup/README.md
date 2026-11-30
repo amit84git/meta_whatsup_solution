@@ -18,8 +18,8 @@ Meta Cloud API  ──webhook──▶  nginx  ──▶  FastAPI (webhook recei
                                     ┌──────────┴──────────┐
                                     ▼                     ▼
                           AI response path        Human agent path
-                     (llama-server: Gemma 3   (Redis pub/sub → WebSocket
-                      + bge-m3 embeddings         → React agent dashboard)
+                     (llama-server: Qwen3 0.6B (Redis pub/sub → WebSocket
+                      Q4 + Nomic embeddings       → React agent dashboard)
                       + pgvector RAG lookup)
                                     │                     │
                                     └──────────┬──────────┘
@@ -39,10 +39,12 @@ Meta Cloud API  ──webhook──▶  nginx  ──▶  FastAPI (webhook recei
 - **Database**: PostgreSQL 16 with pgvector
 - **Cache/Queue**: Redis 7
 - **WhatsApp Integration**: Meta Cloud API (Graph API v23.0)
-- **LLM Serving**: llama.cpp's llama-server
-  - Generation: google/gemma-3-4b-it-GGUF (Q4_K_M)
-  - Embeddings: BAAI/bge-m3-GGUF (Q4_K_M)
+- **LLM Serving**: llama.cpp's llama-server with CPU-friendly quantized inference
+  - Generation: Qwen3 0.6B (Q4_K_M)
+  - Embeddings: Nomic Embed Text v1.5 (Q4_K_M, 768 dimensions)
 - **Containerization**: Docker + Docker Compose
+
+The inference containers use CPU-only defaults (2 LLM threads, 1 embedding thread) to avoid GPU requirements and limit host load. Override `LLM_THREADS` or `EMBED_THREADS` in `.env` to tune CPU usage.
 
 ## Quick Start
 
@@ -170,8 +172,8 @@ See `.env.example` for a complete reference. Key variables:
 - `WEBHOOK_SECRET`: Meta app webhook secret
 - `WEBHOOK_VERIFY_TOKEN`: Custom verification token
 - `META_ACCESS_TOKEN`: Default tenant's Meta access token (for local testing)
-- `LLM_API_URL`: llama-server endpoint (Gemma 3)
-- `EMBED_API_URL`: llama-server embedding endpoint (bge-m3)
+- `LLM_API_URL`: llama-server endpoint (Qwen3 0.6B)
+- `EMBED_API_URL`: llama-server embedding endpoint (Nomic Embed Text)
 
 ## Deployment to Contabo VPS
 

@@ -230,9 +230,9 @@ async def update_conversation(
         conversation.status = ConversationStatus(update.status)
     
     if update.notes:
-        if not conversation.metadata:
-            conversation.metadata = {}
-        conversation.metadata["notes"] = update.notes
+        if not conversation.metadata_json:
+            conversation.metadata_json = {}
+        conversation.metadata_json["notes"] = update.notes
     
     await session.commit()
     
@@ -300,7 +300,7 @@ async def send_message(
             content=request.content,
             wamid=send_result.get("wamid"),
             status=MessageStatus.SENT,
-            metadata={"sent_by_agent": str(current_user.get("agent_id"))},
+            metadata_json={"sent_by_agent": str(current_user.get("agent_id"))},
         )
         session.add(message)
         await session.commit()
